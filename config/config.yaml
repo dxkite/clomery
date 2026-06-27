@@ -34,6 +34,7 @@ view:
   pack_dir: ./packs       # 模板 pack 文件目录，存放 {name}.pack
   cache_dir: ./runtime/ssr-cache
   name: default           # 当前模板名，加载 packs/default.pack
+  request_timeout: 15     # SSR 请求超时（秒），0 = 不限
 
 upload:
   driver: s3

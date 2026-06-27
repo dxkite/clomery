@@ -80,9 +80,10 @@ type S3Config struct {
 
 // ViewConfig SSR 模板配置
 type ViewConfig struct {
-	PackDir  string `yaml:"pack_dir"`  // 模板 pack 文件目录
-	CacheDir string `yaml:"cache_dir"` // 字节码缓存目录
-	Name     string `yaml:"name"`      // 当前模板名，加载 {pack_dir}/{name}.pack
+	PackDir        string `yaml:"pack_dir"`        // 模板 pack 文件目录
+	CacheDir       string `yaml:"cache_dir"`       // 字节码缓存目录
+	Name           string `yaml:"name"`            // 当前模板名，加载 {pack_dir}/{name}.pack
+	RequestTimeout int    `yaml:"request_timeout"` // SSR 请求超时（秒），0 = 不限，默认 15
 }
 
 // NewUploadConfig 创建上传配置

@@ -69,15 +69,21 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 
 	// 加载 SSR pack
 	packPath := filepath.Join(a.cfg.View.PackDir, a.cfg.View.Name+".pack")
+	poolOpts := []astroruntime.PoolOption{
+		astroruntime.WithEnv(map[string]string{
+			"API_BASE_URL": fmt.Sprintf("http://127.0.0.1:%d", a.cfg.Server.Frontend.Port),
+		}),
+	}
+	if secs := a.cfg.View.RequestTimeout; secs != 0 {
+		poolOpts = append(poolOpts, astroruntime.WithRequestTimeout(time.Duration(secs)*time.Second))
+	} else {
+		poolOpts = append(poolOpts, astroruntime.WithRequestTimeout(15*time.Second)) // 默认 15s
+	}
+
 	rt, err := astroruntime.NewRuntime(
 		astroruntime.WithPackFile(packPath),
 		astroruntime.WithCacheDir(a.cfg.View.CacheDir),
-		astroruntime.WithPoolOptions(
-			astroruntime.WithEnv(map[string]string{
-				"API_BASE_URL": fmt.Sprintf("http://127.0.0.1:%d", a.cfg.Server.Frontend.Port),
-			}),
-			astroruntime.WithRequestTimeout(60*time.Second), // ctx 超时：Await() 检测 ctx.Done() 释放 pool slot
-		),
+		astroruntime.WithPoolOptions(poolOpts...),
 	)
 	if err != nil {
 		return fmt.Errorf("load SSR runtime: %w", err)
