@@ -9,6 +9,7 @@ import (
 	"time"
 
 	astroruntime "github.com/dxkite/astro-runtime"
+	"github.com/gin-gonic/gin"
 
 	v1friend "clomery/api/friend/v1"
 	v1post "clomery/api/post/v1"
@@ -30,6 +31,7 @@ type FrontendApp struct {
 
 	modules []any
 	server  *http.Server
+	rt      *astroruntime.Runtime
 }
 
 // NewFrontendApp Wire 构造函数。仅存储依赖，不做副作用。
@@ -74,11 +76,26 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 			astroruntime.WithEnv(map[string]string{
 				"API_BASE_URL": fmt.Sprintf("http://127.0.0.1:%d", a.cfg.Server.Frontend.Port),
 			}),
+			astroruntime.WithMaxExecutionTime(60000), // 60s 兜底，防止 Promise 永不 settle 卡死 pool slot
 		),
 	)
 	if err != nil {
 		return fmt.Errorf("load SSR runtime: %w", err)
 	}
+	a.rt = rt
+
+	// runtime stats 调试端点
+	router.GET("/api/v1/runtime/stats", func(c *gin.Context) {
+		s := rt.Stats()
+		c.JSON(http.StatusOK, gin.H{
+			"code": "success",
+			"data": gin.H{
+				"pool_size": s.Size,
+				"idle":      s.Idle,
+				"busy":      s.Busy,
+			},
+		})
+	})
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", router)
