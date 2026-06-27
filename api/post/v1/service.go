@@ -13,4 +13,7 @@ type APIService interface {
 	GetArchiveList(ctx context.Context) (*ArchiveList, error)
 	GetPostNeighbors(ctx context.Context, id string) (*GetPostNeighborsResp, error)
 	GetPostRelated(ctx context.Context, id string) (*GetPostRelatedResp, error)
+	GetPostBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostDetailResp, error)
+	GetPostNeighborsBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostNeighborsResp, error)
+	GetPostRelatedBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostRelatedResp, error)
 }

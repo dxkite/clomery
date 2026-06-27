@@ -68,7 +68,7 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 	v1sitecfg.RegisterAPIRoutes(v1Group, a.sitecfgModule.AdminAPIService)
 
 	// 加载 SSR pack
-	packPath := filepath.Join(a.cfg.View.PackDir, a.cfg.View.Name+".pack")
+	packPath := filepath.Join(a.cfg.View.TemplateDir, a.cfg.View.Name+".pack")
 	poolOpts := []astroruntime.PoolOption{
 		astroruntime.WithEnv(map[string]string{
 			"API_BASE_URL": fmt.Sprintf("http://127.0.0.1:%d", a.cfg.Server.Frontend.Port),

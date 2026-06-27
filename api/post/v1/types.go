@@ -66,6 +66,11 @@ type GetPostDetailReq struct {
 	ID string `json:"id" validate:"required"`
 }
 
+// GetPostBySlugReq 文章详情请求（按 slug）
+type GetPostBySlugReq struct {
+	Slug string `uri:"slug" validate:"required"`
+}
+
 type GetPostDetailResp struct {
 	Post       *Post          `json:"post,omitempty"`
 	Extensions map[string]any `json:"extensions,omitempty"`

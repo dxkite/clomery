@@ -610,6 +610,119 @@ func toPostItem(p *model.Post) *v1.Post {
 	return dto
 }
 
+// GetPostBySlug 按 slug 获取文章详情
+func (s *apiService) GetPostBySlug(ctx context.Context, req *v1.GetPostBySlugReq) (*v1.GetPostDetailResp, error) {
+	post, err := s.postRepo.GetBySlug(ctx, req.Slug)
+	if err != nil {
+		return nil, errors.ErrPostNotFound
+	}
+	if post.Status != v1.PostStatusPublished {
+		return nil, errors.ErrPostNotFound
+	}
+
+	var categoryModel *v1.Category
+	if post.CategoryID != nil {
+		if cat, err := s.categoryRepo.GetByID(ctx, *post.CategoryID); err == nil {
+			categoryModel = &v1.Category{
+				ID:   xid.FormatID(cat.ID),
+				Name: cat.Name,
+				Slug: cat.Slug,
+			}
+		}
+	}
+
+	tags, _ := s.postRepo.GetTagsByPostID(ctx, post.ID)
+
+	dto := &v1.Post{
+		ID:           xid.FormatID(post.ID),
+		Title:        post.Title,
+		Slug:         post.Slug,
+		Content:      post.Content,
+		Summary:      post.Summary,
+		Image:        post.Image,
+		Author:       post.Author,
+		ViewCount:    post.ViewCount,
+		Pinned:       post.Pinned,
+		Lang:         post.Lang,
+		HasPassword:  post.Password != "",
+		Password:     post.Password,
+		PasswordHint: post.PasswordHint,
+	}
+
+	if categoryModel != nil {
+		dto.CategoryID = categoryModel.ID
+		dto.CategoryName = categoryModel.Name
+	}
+
+	if post.PublishedAt != nil {
+		dto.PublishedAt = post.PublishedAt.UTC().Format(time.RFC3339)
+	}
+
+	if len(tags) > 0 {
+		dto.Tags = make([]v1.Tag, 0, len(tags))
+		for _, tag := range tags {
+			dto.Tags = append(dto.Tags, v1.Tag{
+				ID:          xid.FormatID(tag.ID),
+				Name:        tag.Name,
+				Slug:        tag.Slug,
+				Description: tag.Description,
+			})
+		}
+	}
+
+	post.ViewCount++
+	if err := s.postRepo.Update(ctx, post); err != nil {
+		logx.G(ctx).WithError(err).Warn("更新阅读量失败")
+	}
+
+	resp := &v1.GetPostDetailResp{
+		Post:       dto,
+		Extensions: map[string]any{},
+	}
+	resp, err = s.bus.GetPostDetailResp.Apply(ctx, resp)
+	if err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// GetPostNeighborsBySlug 按 slug 获取上下篇文章
+func (s *apiService) GetPostNeighborsBySlug(ctx context.Context, req *v1.GetPostBySlugReq) (*v1.GetPostNeighborsResp, error) {
+	post, err := s.postRepo.GetBySlug(ctx, req.Slug)
+	if err != nil {
+		return nil, errors.ErrPostNotFound
+	}
+	if post.Status != v1.PostStatusPublished {
+		return nil, errors.ErrPostNotFound
+	}
+
+	prevPost, nextPost, err := s.postRepo.GetNeighbors(ctx, post.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	resp := &v1.GetPostNeighborsResp{}
+	if prevPost != nil {
+		resp.Prev = neighborItem(prevPost)
+	}
+	if nextPost != nil {
+		resp.Next = neighborItem(nextPost)
+	}
+	return resp, nil
+}
+
+// GetPostRelatedBySlug 按 slug 获取相关文章
+func (s *apiService) GetPostRelatedBySlug(ctx context.Context, req *v1.GetPostBySlugReq) (*v1.GetPostRelatedResp, error) {
+	post, err := s.postRepo.GetBySlug(ctx, req.Slug)
+	if err != nil {
+		return nil, errors.ErrPostNotFound
+	}
+	if post.Status != v1.PostStatusPublished {
+		return nil, errors.ErrPostNotFound
+	}
+	return s.GetPostRelated(ctx, xid.FormatID(post.ID))
+}
+
 func (m *apiService) initBus(bus *v1.PostBus) error {
 
 	bus.GetPostDetailResp.Subscribe(func(ctx context.Context, data *v1.GetPostDetailResp) error {

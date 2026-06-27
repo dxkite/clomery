@@ -1,6 +1,6 @@
 ---
 name: astro-template-migrate
-version: 1.0.0
+version: 2.0.0
 description: "将第三方 Astro 主题/模板迁移为 clomery 前端：① 接入 clomery Go API（文章、标签、分类、搜索、站点配置）；② 切换 SSR 模式并打包为 .pack 文件部署到 clomery。触发场景：引入新的 Astro 主题、替换现有前端模板、对已有模板进行 API 适配改造时。"
 ---
 
@@ -68,24 +68,67 @@ function apiBase(): string {
   } catch { return ''; }
 }
 
+export interface Post {
+  id: string;
+  data: {
+    title: string;
+    slug: string;         // 用于构建文章 URL
+    tags: string[];
+    category?: string;
+    published: Date;
+    description?: string;
+    image?: string;
+    lang?: string;
+    words: number;
+    minutes: number;
+    excerpt?: string;
+  };
+}
+
 // 文章列表（分页）— 注意参数名是 page_size 不是 size
-export async function fetchPostList(page = 1, size = 8) {
+export async function fetchPostList(page = 1, size = 8): Promise<{ total: number; items: Post[] }> {
   const res = await fetch(`${apiBase()}/api/v1/posts?page=${page}&page_size=${size}`);
   const json = await res.json();
   return { total: json.data.total, items: json.data.items.map(normalizePost) };
 }
 
-// 文章详情（通过 id，不是 slug）
-export async function fetchPostById(id: string) { ... }
+// 文章详情（按 slug — Astro 模板标准路由）
+export async function fetchPostBySlug(slug: string) {
+  const res = await fetch(`${apiBase()}/api/v1/posts/slug/${encodeURIComponent(slug)}`);
+  if (!res.ok) throw new Error(`post not found: ${slug}`);
+  const json = await res.json();
+  return json.data; // { post: {...}, extensions: {} }
+}
 
-// 相邻文章
-export async function fetchPostNeighbors(id: string) { ... }
+// 相邻文章（按 slug）
+export async function fetchPostNeighborsBySlug(slug: string) {
+  const res = await fetch(`${apiBase()}/api/v1/posts/slug/${encodeURIComponent(slug)}/neighbors`);
+  if (!res.ok) return {};
+  const json = await res.json();
+  return json.data ?? {}; // { prev?: { id, title, slug }, next?: { id, title, slug } }
+}
+
+// 相关文章（按 slug）
+export async function fetchPostRelatedBySlug(slug: string) {
+  const res = await fetch(`${apiBase()}/api/v1/posts/slug/${encodeURIComponent(slug)}/related`);
+  if (!res.ok) return { items: [] };
+  const json = await res.json();
+  return json.data ?? { items: [] };
+}
 
 // 标签列表
-export async function fetchTagList() { ... }
+export async function fetchTagList() {
+  const res = await fetch(`${apiBase()}/api/v1/tags`);
+  const json = await res.json();
+  return json.data.items;
+}
 
 // 分类列表
-export async function fetchCategoryList() { ... }
+export async function fetchCategoryList() {
+  const res = await fetch(`${apiBase()}/api/v1/categories`);
+  const json = await res.json();
+  return json.data.items;
+}
 
 // 搜索（服务端 LIKE 匹配）
 export async function fetchSearch(keyword: string, size = 8) {
@@ -113,28 +156,83 @@ export async function fetchConfigKey<T extends object>(key: string, fallback: T)
 |---------------|---------|
 | `getStaticPaths()` 生成所有路由 | **不执行** `getStaticPaths()`，忽略返回的 props |
 | `Astro.props` 由 getStaticPaths 传入 | 只能通过 `Astro.params` 读取 URL 参数 |
-| 文章路由 `[...slug].astro` | 改为 `posts/[id].astro`（clomery 以 id 为主键） |
+| Content Collections 渲染 Markdown | 用 `markdown-it` 在 SSR 中渲染 Markdown |
+| 文章路由 `[...slug].astro` 用 slug | **保留** `posts/[...slug].astro`，通过 slug API 取数据 |
 
-**动态路由页面模板**：
+**文章详情页模板**（SSR 版 `posts/[...slug].astro`）：
 
 ```astro
 ---
-// posts/[id].astro — SSR 方式
-const { id } = Astro.params;
-if (!id) return Astro.redirect('/');
-const post = await fetchPostById(id);
+import MarkdownIt from 'markdown-it';
+import type { MarkdownHeading } from 'astro';
+import { fetchPostBySlug, fetchPostNeighborsBySlug } from '@utils/api-utils';
+import { getPostUrlBySlug } from '@utils/url-utils';
+
+const { slug } = Astro.params;
+if (!slug) return Astro.redirect('/');
+
+let postData;
+try {
+  postData = await fetchPostBySlug(slug);
+} catch {
+  return new Response(null, { status: 404 });
+}
+const post = postData?.post;
+if (!post) return new Response(null, { status: 404 });
+
+const neighbors = await fetchPostNeighborsBySlug(slug).catch(() => ({}));
+
+// Markdown 渲染
+const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
+const content = post.content ?? '';
+const htmlContent = md.render(content);
+
+// 提取 headings 供 TOC 使用
+const tokens = md.parse(content, {});
+const headings: MarkdownHeading[] = [];
+for (let i = 0; i < tokens.length; i++) {
+  if (tokens[i].type === 'heading_open') {
+    const depth = parseInt(tokens[i].tag.slice(1), 10);
+    const text = (tokens[i + 1]?.children ?? [])
+      .filter((t: any) => t.type !== 'html_inline')
+      .map((t: any) => t.content).join('');
+    headings.push({ depth, slug: text.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-'), text });
+  }
+}
+
+const published = new Date(post.publishedAt);
+const tags = (post.tags ?? []).map((t: any) => t.name);
 ---
+<Layout headings={headings} title={post.title}>
+  <div set:html={htmlContent} />
+  <!-- 相邻文章导航 — 用 slug 构建 URL -->
+  <a href={neighbors.next?.slug ? getPostUrlBySlug(neighbors.next.slug) : '#'}>
+    {neighbors.next?.title}
+  </a>
+</Layout>
 ```
 
-**分页路由模板**：
+**首页/列表页模板**（SSR 版 `[...page].astro`）：
 
 ```astro
 ---
-// [...page].astro
+import { fetchPostList } from '../utils/api-utils';
+
 const pageParam = Astro.params.page;
 const currentPage = pageParam ? parseInt(pageParam, 10) : 1;
 const { total, items } = await fetchPostList(currentPage, PAGE_SIZE);
 ---
+```
+
+**归档页/文章卡片** — 所有文章链接统一使用 slug：
+
+```typescript
+// 正确：用 slug 构建 URL
+import { getPostUrlBySlug } from '@utils/url-utils';
+href={getPostUrlBySlug(post.data.slug)}
+
+// 错误：不要用 id 构建文章 URL（id 路由已移除）
+// href={getPostUrlById(post.id)}  ← 删除
 ```
 
 ### 1-5 站点配置动态化
@@ -143,7 +241,6 @@ const { total, items } = await fetchPostList(currentPage, PAGE_SIZE);
 
 ```astro
 ---
-// Layout.astro / Navbar.astro / Profile.astro 等
 import { siteConfig as siteConfigDefault } from '../config';
 import { fetchConfigKey } from '../utils/api-utils';
 
@@ -167,19 +264,35 @@ clomery 提供服务端搜索，无需静态索引。在搜索组件（Svelte/Re
 // 替换 window.pagefind.search(keyword)
 const res = await fetch(`/api/v1/posts?search=${encodeURIComponent(keyword)}&page_size=8`);
 const json = await res.json();
-results = json.data?.items ?? [];
+// 结果用 slug 构建链接
+results = (json.data?.items ?? []).map(p => ({
+  slug: p.slug,
+  title: p.title,
+  excerpt: p.summary ?? '',
+}));
+// URL: getPostUrlBySlug(item.slug)
 ```
 
 同时删除 Navbar 中的 Pagefind 加载脚本（`is:inline` 块）。
 
-### 1-7 清理不需要的文件
+### 1-7 Markdown 渲染注意事项
+
+SSR 模式下无法使用 Astro Content Collections 的渲染管线。用 `markdown-it`（已在 fuwari 依赖中）渲染：
+
+- 基本 Markdown 语法：支持
+- KaTeX 数学公式：需额外安装 `markdown-it-katex` 插件
+- 代码高亮：需额外安装 `markdown-it-highlightjs` 或 `@speed-highlight/core`
+- Expressive Code、自定义指令块：暂不支持
+
+### 1-8 清理不需要的文件
 
 ```bash
 # RSS 由 Go API 生成，删除 Astro 侧的 RSS
 rm src/pages/rss.xml.ts
 
 # 删除旧的静态路由文件（如果存在）
-rm src/pages/posts/[...slug].astro
+# 注意：保留 posts/[...slug].astro，删除 posts/[...slug].astro 的 SSG 版本
+# 如果之前有 posts/[id].astro，直接删除
 ```
 
 ---
@@ -229,7 +342,8 @@ cp <template>/bundle.pack clomery/packs/<template-name>.pack
 
 ```yaml
 view:
-  name: <template-name>   # 对应 packs/<template-name>.pack
+  template_dir: ./packs        # pack 文件目录
+  name: <template-name>        # 对应 packs/<template-name>.pack
 ```
 
 ### 2-4 重启 clomery
@@ -245,8 +359,8 @@ view:
 curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/
 # 期望：200
 
-curl http://127.0.0.1:8080/api/v1/posts?page_size=3
-# 期望：{"code":"success", "data":{"total":N, "items":[...]}}
+curl http://127.0.0.1:8080/api/v1/posts/slug/my-first-post
+# 期望：{"code":"success","data":{"post":{...},"extensions":{}}}
 ```
 
 ---
@@ -305,7 +419,7 @@ func (s *SeedApp) seedConfigs(ctx context.Context) error {
 > `./cmd` 目录是 `package cmd`，**不是** `main` 包，必须从根目录编译：
 
 ```bash
-# Windows
+# Windows（Git Bash 推荐，避免 PowerShell 编译出非 PE 格式）
 cd clomery
 GOOS=windows GOARCH=amd64 go build -o clomery.exe .
 
@@ -325,9 +439,6 @@ go build -o clomery .
 ```bash
 curl http://127.0.0.1:8080/api/v1/config/site
 # 期望：{"code":"success","data":{"key":"site","value":{"title":"My Blog",...}}}
-
-curl http://127.0.0.1:8080/api/v1/config/profile
-# 期望：{"code":"success","data":{"key":"profile","value":{"name":"作者名",...}}}
 ```
 
 ---
@@ -343,3 +454,5 @@ curl http://127.0.0.1:8080/api/v1/config/profile
 | clomery.exe 启动报"not valid application" | Go 编译时未指定 GOOS/GOARCH | `GOOS=windows GOARCH=amd64 go build -o clomery.exe .` |
 | config_not_found | seed 使用了旧二进制 | 先 `go build` 再运行 seed |
 | `@apply link` CSS 错误 | Tailwind 无法跨文件应用自定义类 | 用等效的内联 Tailwind 类替换 |
+| 文章链接 404 | URL 用了 xid 而非 slug | 全局替换 `getPostUrlById` → `getPostUrlBySlug(post.data.slug)` |
+| 首页点击文章跳转 404 | Post 类型缺少 `slug` 字段 | `normalizePost` 中加上 `slug: p.slug`，Post.data 加 `slug: string` |

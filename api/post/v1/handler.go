@@ -140,6 +140,42 @@ func (h *APIHandler) GetPostRelated(c *gin.Context) {
 	response.Success(c.Writer, resp)
 }
 
+// GetPostBySlug 按 slug 获取文章详情
+func (h *APIHandler) GetPostBySlug(c *gin.Context) {
+	req := &GetPostBySlugReq{Slug: c.Param("slug")}
+	resp, err := h.apiService.GetPostBySlug(c, req)
+	if err != nil {
+		logx.G(c).WithError(err).Error("按 slug 获取文章详情失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+	response.Success(c.Writer, resp)
+}
+
+// GetPostNeighborsBySlug 按 slug 获取上下篇文章
+func (h *APIHandler) GetPostNeighborsBySlug(c *gin.Context) {
+	req := &GetPostBySlugReq{Slug: c.Param("slug")}
+	resp, err := h.apiService.GetPostNeighborsBySlug(c, req)
+	if err != nil {
+		logx.G(c).WithError(err).Error("按 slug 获取上下篇失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+	response.Success(c.Writer, resp)
+}
+
+// GetPostRelatedBySlug 按 slug 获取相关文章
+func (h *APIHandler) GetPostRelatedBySlug(c *gin.Context) {
+	req := &GetPostBySlugReq{Slug: c.Param("slug")}
+	resp, err := h.apiService.GetPostRelatedBySlug(c, req)
+	if err != nil {
+		logx.G(c).WithError(err).Error("按 slug 获取相关文章失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+	response.Success(c.Writer, resp)
+}
+
 // GetCalendarData 获取日历组件所需数据
 func (h *APIHandler) GetCalendarData(c *gin.Context) {
 	resp, err := h.apiService.GetCalendarData(c)
@@ -180,6 +216,10 @@ func RegisterAPIRoutes(v1Group *gin.RouterGroup, apiService APIService) {
 		articleGroup.GET("", h.GetPostList)
 		articleGroup.GET("/calendar", h.GetCalendarData)
 		articleGroup.GET("/random", h.GetRandomPosts)
+		// slug 路由必须在 /:id 之前注册，Gin 优先匹配静态段
+		articleGroup.GET("/slug/:slug", h.GetPostBySlug)
+		articleGroup.GET("/slug/:slug/neighbors", h.GetPostNeighborsBySlug)
+		articleGroup.GET("/slug/:slug/related", h.GetPostRelatedBySlug)
 		articleGroup.GET("/:id", h.GetPostDetail)
 		articleGroup.GET("/:id/neighbors", h.GetPostNeighbors)
 		articleGroup.GET("/:id/related", h.GetPostRelated)
