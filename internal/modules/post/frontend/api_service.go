@@ -120,7 +120,7 @@ func (s *apiService) GetPostList(ctx context.Context, req *v1.GetPostListReq) (*
 		}
 
 		if post.PublishedAt != nil {
-			dto.PublishedAt = post.PublishedAt.Format("2006-01-02 15:04:05")
+			dto.PublishedAt = post.PublishedAt.UTC().Format(time.RFC3339)
 		}
 
 		if len(tags) > 0 {
@@ -310,7 +310,7 @@ func (s *apiService) GetPostDetail(ctx context.Context, req *v1.GetPostDetailReq
 	}
 
 	if post.PublishedAt != nil {
-		dto.PublishedAt = post.PublishedAt.Format("2006-01-02 15:04:05")
+		dto.PublishedAt = post.PublishedAt.UTC().Format(time.RFC3339)
 	}
 
 	if len(tags) > 0 {
@@ -424,7 +424,7 @@ func (s *apiService) GetArchiveList(ctx context.Context) (*v1.ArchiveList, error
 			ID:          xid.FormatID(post.ID),
 			Title:       post.Title,
 			Slug:        post.Slug,
-			PublishedAt: post.PublishedAt.Format("2006-01-02"),
+			PublishedAt: post.PublishedAt.UTC().Format(time.RFC3339),
 		})
 	}
 
@@ -474,7 +474,7 @@ func neighborItem(p *model.Post) *v1.PostNeighborItem {
 		Slug:  p.Slug,
 	}
 	if p.PublishedAt != nil {
-		item.PublishedAt = p.PublishedAt.Format("2006-01-02 15:04:05")
+		item.PublishedAt = p.PublishedAt.UTC().Format(time.RFC3339)
 	}
 	return item
 }
@@ -605,7 +605,7 @@ func toPostItem(p *model.Post) *v1.Post {
 		dto.CategoryID = xid.FormatID(*p.CategoryID)
 	}
 	if p.PublishedAt != nil {
-		dto.PublishedAt = p.PublishedAt.Format("2006-01-02 15:04:05")
+		dto.PublishedAt = p.PublishedAt.UTC().Format(time.RFC3339)
 	}
 	return dto
 }

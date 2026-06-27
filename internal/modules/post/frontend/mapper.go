@@ -1,6 +1,8 @@
 package frontend
 
 import (
+	"time"
+
 	v1 "clomery/api/post/v1"
 	"clomery/internal/modules/post/model"
 	"clomery/pkg/xid"
@@ -27,7 +29,7 @@ func toArticle(post *model.Post, category *model.Category, tags []*model.Tag) *v
 	}
 
 	if post.PublishedAt != nil {
-		dto.PublishedAt = post.PublishedAt.Format("2006-01-02 15:04:05")
+		dto.PublishedAt = post.PublishedAt.UTC().Format(time.RFC3339)
 	}
 
 	if len(tags) > 0 {

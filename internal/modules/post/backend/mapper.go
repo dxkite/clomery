@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"time"
+
 	v1 "clomery/api/post/v1"
 	"clomery/internal/modules/post/model"
 	"clomery/pkg/xid"
@@ -18,8 +20,8 @@ func toAdminPost(post *model.Post, category *model.Category, tags []*model.Tag) 
 		Author:    post.Author,
 		Status:    post.Status,
 		ViewCount: post.ViewCount,
-		CreatedAt: post.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt: post.UpdatedAt.Format("2006-01-02 15:04:05"),
+		CreatedAt: post.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt: post.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 
 	if post.CategoryID != nil {
@@ -30,7 +32,7 @@ func toAdminPost(post *model.Post, category *model.Category, tags []*model.Tag) 
 	}
 
 	if post.PublishedAt != nil {
-		dto.PublishedAt = post.PublishedAt.Format("2006-01-02 15:04:05")
+		dto.PublishedAt = post.PublishedAt.UTC().Format(time.RFC3339)
 	}
 
 	if len(tags) > 0 {
@@ -53,8 +55,8 @@ func toAdminCategory(category *model.Category) *v1.AdminCategory {
 		Slug:        category.Slug,
 		Description: category.Description,
 		Sort:        category.Sort,
-		CreatedAt:   category.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt:   category.UpdatedAt.Format("2006-01-02 15:04:05"),
+		CreatedAt:   category.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:   category.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
 
@@ -65,7 +67,7 @@ func toAdminTag(tag *model.Tag) *v1.AdminTag {
 		Name:        tag.Name,
 		Slug:        tag.Slug,
 		Description: tag.Description,
-		CreatedAt:   tag.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt:   tag.UpdatedAt.Format("2006-01-02 15:04:05"),
+		CreatedAt:   tag.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:   tag.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
