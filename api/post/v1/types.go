@@ -13,6 +13,16 @@ type GetPostListReq struct {
 	Order      string `form:"order" validate:"omitempty,oneof=asc desc"`
 }
 
+// PostMeta 文章轻量元数据（供日历、随机推荐等客户端组件使用）
+type PostMeta struct {
+	Slug        string `json:"slug"`
+	Title       string `json:"title"`
+	Summary     string `json:"summary"`
+	Published   int64  `json:"published"`   // Unix 毫秒时间戳
+	Category    string `json:"category"`    // 分类名称
+	HasPassword bool   `json:"hasPassword"`
+}
+
 // GetPostDetailReq 文章详情请求（按 xid）
 type GetPostDetailReq struct {
 	ID string `json:"id" validate:"required"`

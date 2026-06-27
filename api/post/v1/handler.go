@@ -115,6 +115,17 @@ func (h *APIHandler) GetPostRelated(c *gin.Context) {
 	response.Success(c.Writer, resp)
 }
 
+// GetPostMeta 获取全部文章轻量元数据
+func (h *APIHandler) GetPostMeta(c *gin.Context) {
+	resp, err := h.apiService.GetPostMeta(c)
+	if err != nil {
+		logx.G(c).WithError(err).Error("获取文章元数据失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+	response.Success(c.Writer, resp)
+}
+
 // GetPostBySlug 按 slug 获取文章详情
 func (h *APIHandler) GetPostBySlug(c *gin.Context) {
 	req := &GetPostBySlugReq{
@@ -138,6 +149,7 @@ func RegisterAPIRoutes(v1Group *gin.RouterGroup, apiService APIService) {
 	articleGroup := v1Group.Group("/posts")
 	{
 		articleGroup.GET("", h.GetPostList)
+		articleGroup.GET("/meta", h.GetPostMeta)
 		articleGroup.GET("/slug/:slug", h.GetPostBySlug)
 		articleGroup.GET("/:id", h.GetPostDetail)
 		articleGroup.GET("/:id/neighbors", h.GetPostNeighbors)

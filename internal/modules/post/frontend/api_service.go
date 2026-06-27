@@ -139,6 +139,40 @@ func (s *apiService) GetPostList(ctx context.Context, req *v1.GetPostListReq) (*
 	}, nil
 }
 
+// GetPostMeta 获取全部已发布文章的轻量元数据（供日历、随机推荐组件使用）
+func (s *apiService) GetPostMeta(ctx context.Context) ([]*v1.PostMeta, error) {
+	filter := &repository.PostFilter{
+		Status: v1.PostStatusPublished,
+		Limit:  10000,
+		Sort:   "published_at",
+		Order:  "desc",
+	}
+	posts, _, err := s.postRepo.List(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]*v1.PostMeta, 0, len(posts))
+	for _, post := range posts {
+		meta := &v1.PostMeta{
+			Slug:        post.Slug,
+			Title:       post.Title,
+			Summary:     post.Summary,
+			HasPassword: post.Password != "",
+		}
+		if post.PublishedAt != nil {
+			meta.Published = post.PublishedAt.UnixMilli()
+		}
+		if post.CategoryID != nil {
+			if cat, err := s.categoryRepo.GetByID(ctx, *post.CategoryID); err == nil {
+				meta.Category = cat.Name
+			}
+		}
+		items = append(items, meta)
+	}
+	return items, nil
+}
+
 // GetPostDetail 获取文章详情（仅按 xid ID 查询）
 func (s *apiService) GetPostDetail(ctx context.Context, req *v1.GetPostDetailReq) (*v1.GetPostDetailResp, error) {
 	articleID, parseErr := xid.ParseID(req.ID)
