@@ -1,0 +1,126 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"time"
+
+	astroruntime "github.com/dxkite/astro-runtime"
+
+	v1friend "clomery/api/friend/v1"
+	v1post "clomery/api/post/v1"
+	v1sitecfg "clomery/api/sitecfg/v1"
+	"clomery/config"
+	"clomery/internal/middleware"
+	friendfrontend "clomery/internal/modules/friend/frontend"
+	postfrontend "clomery/internal/modules/post/frontend"
+	sitecfgbackend "clomery/internal/modules/sitecfg/backend"
+	"clomery/pkg/logx"
+)
+
+// FrontendApp 对外门面：公开 API + Astro SSR。
+type FrontendApp struct {
+	cfg           *config.Config
+	postModule    *postfrontend.Module
+	friendModule  *friendfrontend.Module
+	sitecfgModule *sitecfgbackend.Module
+
+	modules []any
+	server  *http.Server
+}
+
+// NewFrontendApp Wire 构造函数。仅存储依赖，不做副作用。
+func NewFrontendApp(
+	cfg *config.Config,
+	postModule *postfrontend.Module,
+	friendModule *friendfrontend.Module,
+	sitecfgModule *sitecfgbackend.Module,
+) *FrontendApp {
+	return &FrontendApp{
+		cfg:           cfg,
+		postModule:    postModule,
+		friendModule:  friendModule,
+		sitecfgModule: sitecfgModule,
+	}
+}
+
+// Bootstrap 构建 Gin 引擎、路由与 http.Server，并触发模块 Bootstrap。
+func (a *FrontendApp) Bootstrap(ctx context.Context) error {
+	a.modules = []any{a.postModule}
+	if err := bootstrapModules(ctx, a.modules); err != nil {
+		return err
+	}
+
+	router := newGinEngine(a.cfg)
+	router.Use(middleware.Recovery())
+	router.Use(middleware.Logger())
+	router.Use(middleware.CORS())
+	router.Use(middleware.Locale())
+
+	v1Group := router.Group("/api/v1")
+	v1post.RegisterAPIRoutes(v1Group, a.postModule.APIService)
+	v1friend.RegisterAPIRoutes(v1Group, a.friendModule.APIService)
+	v1sitecfg.RegisterAPIRoutes(v1Group, a.sitecfgModule.AdminAPIService)
+
+	// 加载 SSR pack
+	packPath := filepath.Join(a.cfg.View.PackDir, a.cfg.View.Name+".pack")
+	rt, err := astroruntime.NewRuntime(
+		astroruntime.WithPackFile(packPath),
+		astroruntime.WithCacheDir(a.cfg.View.CacheDir),
+		astroruntime.WithPoolOptions(
+			astroruntime.WithEnv(map[string]string{
+				"API_BASE_URL": fmt.Sprintf("http://127.0.0.1:%d", a.cfg.Server.Frontend.Port),
+			}),
+		),
+	)
+	if err != nil {
+		return fmt.Errorf("load SSR runtime: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/", router)
+	mux.Handle("/", rt)
+
+	addr := fmt.Sprintf("%s:%d", a.cfg.Server.Frontend.Host, a.cfg.Server.Frontend.Port)
+	a.server = &http.Server{Addr: addr, Handler: mux}
+	return nil
+}
+
+// Run 启动 HTTP 监听；在 ctx 取消时触发优雅关闭。
+func (a *FrontendApp) Run(ctx context.Context) error {
+	if a.server == nil {
+		return errors.New("FrontendApp: 未 Bootstrap 就调用 Run")
+	}
+
+	logx.G(ctx).WithField("addr", a.server.Addr).Info("Frontend 服务器启动")
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = a.server.Shutdown(shutdownCtx)
+		return nil
+	}
+}
+
+// Shutdown 幂等的资源释放：兜底关闭 http.Server，并调用模块 Shutdown。
+func (a *FrontendApp) Shutdown(ctx context.Context) error {
+	if a.server != nil {
+		_ = a.server.Shutdown(ctx)
+	}
+	return shutdownModules(ctx, a.modules)
+}

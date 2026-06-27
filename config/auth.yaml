@@ -1,0 +1,26 @@
+auths:
+  # RBAC权限配置 - 使用 resource:action 格式
+  # 用户管理权限
+  "GET /api/v1/users": "user:read"
+  "GET /api/v1/users/:id": "user:read"
+  "POST /api/v1/users": "user:create"
+  "PUT /api/v1/users/:id": "user:update"
+  "DELETE /api/v1/users/:id": "user:delete"
+  
+  # 角色管理权限
+  "GET /api/v1/roles": "role:read"
+  "GET /api/v1/roles/:id": "role:read"
+  "POST /api/v1/roles": "role:create"
+  "PUT /api/v1/roles/:id": "role:update"
+  "DELETE /api/v1/roles/:id": "role:delete"
+  
+  # 权限管理权限
+  "GET /api/v1/permissions": "permission:read"
+  "GET /api/v1/permissions/:id": "permission:read"
+  "POST /api/v1/permissions": "permission:create"
+  "PUT /api/v1/permissions/:id": "permission:update"
+  "DELETE /api/v1/permissions/:id": "permission:delete"
+  
+  # 认证相关（所有登录用户都可以访问）
+  "POST /api/v1/auth/logout": ""
+  "GET /api/v1/auth/current-user": ""

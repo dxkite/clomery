@@ -1,0 +1,51 @@
+server:
+  mode: debug # debug, release, test
+  frontend:
+    host: 127.0.0.1
+    port: 8080
+  backend:
+    host: 127.0.0.1
+    port: 8081
+
+database:
+  host: localhost
+  port: 3306
+  user: root
+  password: 12345678
+  dbname: clomery
+  charset: utf8mb4
+  max_idle_conns: 10
+  max_open_conns: 100
+  conn_max_lifetime: 3600
+
+log:
+  level: debug # debug, info, warn, error
+  format: json # json, text
+  # enable_file: true # 是否输出到文件，日志按日期归档压缩为 zip
+  # output_dir: /custom/path/to/logs # 日志目录，默认 ./runtime/logs
+
+redis:
+  host: localhost
+  port: 6379
+  password: ""
+  db: 0
+
+view:
+  pack_dir: ./packs       # 模板 pack 文件目录，存放 {name}.pack
+  cache_dir: ./runtime/ssr-cache
+  name: default           # 当前模板名，加载 packs/default.pack
+
+upload:
+  driver: s3
+  limit_size: 5242880   # 5MB
+  chunk_max_size: 10485760  # 10MB
+  chunk_expire_hours: 24
+  s3:
+    provider: rustfs
+    bucket: uploads
+    region: us-east-1
+    access_key_id: rustfsadmin
+    secret_access_key: rustfsadmin
+    endpoint: http://localhost:9000
+    use_path_style: true
+    base_url: http://localhost:9000/uploads
