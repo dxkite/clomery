@@ -3,6 +3,7 @@ package frontend
 import (
 	"context"
 	"math"
+	"math/rand"
 	"sort"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 	"clomery/pkg/logx"
 	"clomery/pkg/xid"
 )
+
+// globalRand Go 1.20+ 默认已全局自动 seed，直接使用包级 rand
+var globalRand = rand.New(rand.NewSource(time.Now().UnixNano()))
 
 // apiService 前台展示服务实现
 type apiService struct {
@@ -139,38 +143,121 @@ func (s *apiService) GetPostList(ctx context.Context, req *v1.GetPostListReq) (*
 	}, nil
 }
 
-// GetPostMeta 获取全部已发布文章的轻量元数据（供日历、随机推荐组件使用）
-func (s *apiService) GetPostMeta(ctx context.Context) ([]*v1.PostMeta, error) {
-	filter := &repository.PostFilter{
+// GetCalendarData 获取日历组件所需数据（服务端组装 dateMap/heatmap/years）
+func (s *apiService) GetCalendarData(ctx context.Context) (*v1.CalendarData, error) {
+	posts, _, err := s.postRepo.List(ctx, &repository.PostFilter{
 		Status: v1.PostStatusPublished,
 		Limit:  10000,
-		Sort:   "published_at",
-		Order:  "desc",
-	}
-	posts, _, err := s.postRepo.List(ctx, filter)
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	items := make([]*v1.PostMeta, 0, len(posts))
+	dateMap := map[string][]*v1.CalendarPost{}
+	heatmapMap := map[v1.HeatmapKey]int{}
+	yearsSet := map[int]struct{}{}
+
 	for _, post := range posts {
-		meta := &v1.PostMeta{
-			Slug:        post.Slug,
-			Title:       post.Title,
-			Summary:     post.Summary,
-			HasPassword: post.Password != "",
+		if post.PublishedAt == nil {
+			continue
 		}
-		if post.PublishedAt != nil {
-			meta.Published = post.PublishedAt.UnixMilli()
+		t := post.PublishedAt.UTC()
+		dateKey := t.Format("2006-01-02")
+		year, month, day := t.Year(), int(t.Month())-1, t.Day()
+		week := (day - 1) / 7
+		if week > 3 {
+			week = 3
 		}
+
+		dateMap[dateKey] = append(dateMap[dateKey], &v1.CalendarPost{
+			ID:        xid.FormatID(post.ID),
+			Title:     post.Title,
+			Published: t.Format(time.RFC3339),
+		})
+
+		key := v1.HeatmapKey{Year: year, Month: month, Week: week}
+		heatmapMap[key]++
+		yearsSet[year] = struct{}{}
+	}
+
+	heatmap := make([]*v1.HeatmapCell, 0, len(heatmapMap))
+	for k, count := range heatmapMap {
+		heatmap = append(heatmap, &v1.HeatmapCell{
+			Year:  k.Year,
+			Month: k.Month,
+			Week:  k.Week,
+			Count: count,
+		})
+	}
+
+	years := make([]int, 0, len(yearsSet))
+	for y := range yearsSet {
+		years = append(years, y)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(years)))
+
+	return &v1.CalendarData{
+		DateMap: dateMap,
+		Heatmap: heatmap,
+		Years:   years,
+	}, nil
+}
+
+// GetRandomPosts 获取随机推荐文章（排除指定 ID）
+func (s *apiService) GetRandomPosts(ctx context.Context, excludeIDs []string, count int) (*v1.GetRandomPostsResp, error) {
+	posts, _, err := s.postRepo.List(ctx, &repository.PostFilter{
+		Status: v1.PostStatusPublished,
+		Limit:  1000,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	excludeSet := map[int64]struct{}{}
+	for _, idStr := range excludeIDs {
+		if id, err := xid.ParseID(idStr); err == nil {
+			excludeSet[id] = struct{}{}
+		}
+	}
+
+	candidates := make([]*model.Post, 0, len(posts))
+	for _, p := range posts {
+		if _, excluded := excludeSet[p.ID]; !excluded {
+			candidates = append(candidates, p)
+		}
+	}
+
+	globalRand.Shuffle(len(candidates), func(i, j int) {
+		candidates[i], candidates[j] = candidates[j], candidates[i]
+	})
+
+	if count > len(candidates) {
+		count = len(candidates)
+	}
+
+	items := make([]*v1.RandomPost, 0, count)
+	for _, post := range candidates[:count] {
+		var categoryName string
 		if post.CategoryID != nil {
-			if cat, err := s.categoryRepo.GetByID(ctx, *post.CategoryID); err == nil {
-				meta.Category = cat.Name
+			if cat, e := s.categoryRepo.GetByID(ctx, *post.CategoryID); e == nil {
+				categoryName = cat.Name
 			}
 		}
-		items = append(items, meta)
+		var publishedStr string
+		if post.PublishedAt != nil {
+			publishedStr = post.PublishedAt.UTC().Format(time.RFC3339)
+		}
+		items = append(items, &v1.RandomPost{
+			ID:          xid.FormatID(post.ID),
+			Title:       post.Title,
+			Summary:     post.Summary,
+			Published:   publishedStr,
+			Category:    categoryName,
+			HasPassword: post.Password != "",
+		})
 	}
-	return items, nil
+
+	return &v1.GetRandomPostsResp{Items: items}, nil
 }
 
 // GetPostDetail 获取文章详情（仅按 xid ID 查询）
@@ -182,85 +269,6 @@ func (s *apiService) GetPostDetail(ctx context.Context, req *v1.GetPostDetailReq
 	post, err := s.postRepo.GetByID(ctx, articleID)
 	if err != nil {
 		return nil, err
-	}
-
-	if post.Status != v1.PostStatusPublished {
-		return nil, errors.ErrPostNotFound
-	}
-
-	var categoryModel *v1.Category
-	if post.CategoryID != nil {
-		if cat, err := s.categoryRepo.GetByID(ctx, *post.CategoryID); err == nil {
-			categoryModel = &v1.Category{
-				ID:   xid.FormatID(cat.ID),
-				Name: cat.Name,
-				Slug: cat.Slug,
-			}
-		}
-	}
-
-	tags, _ := s.postRepo.GetTagsByPostID(ctx, post.ID)
-
-	dto := &v1.Post{
-		ID:           xid.FormatID(post.ID),
-		Title:        post.Title,
-		Slug:         post.Slug,
-		Content:      post.Content,
-		Summary:      post.Summary,
-		Image:        post.Image,
-		Author:       post.Author,
-		ViewCount:    post.ViewCount,
-		Pinned:       post.Pinned,
-		Lang:         post.Lang,
-		HasPassword:  post.Password != "",
-		Password:     post.Password,
-		PasswordHint: post.PasswordHint,
-	}
-
-	if categoryModel != nil {
-		dto.CategoryID = categoryModel.ID
-		dto.CategoryName = categoryModel.Name
-	}
-
-	if post.PublishedAt != nil {
-		dto.PublishedAt = post.PublishedAt.Format("2006-01-02 15:04:05")
-	}
-
-	if len(tags) > 0 {
-		dto.Tags = make([]v1.Tag, 0, len(tags))
-		for _, tag := range tags {
-			dto.Tags = append(dto.Tags, v1.Tag{
-				ID:          xid.FormatID(tag.ID),
-				Name:        tag.Name,
-				Slug:        tag.Slug,
-				Description: tag.Description,
-			})
-		}
-	}
-
-	post.ViewCount++
-	if err := s.postRepo.Update(ctx, post); err != nil {
-		logx.G(ctx).WithError(err).Warn("更新阅读量失败")
-	}
-
-	resp := &v1.GetPostDetailResp{
-		Post:       dto,
-		Extensions: map[string]any{},
-	}
-
-	resp, err = s.bus.GetPostDetailResp.Apply(ctx, resp)
-	if err != nil {
-		return nil, err
-	}
-
-	return resp, nil
-}
-
-// GetPostBySlug 获取文章详情（仅按 slug 查询）
-func (s *apiService) GetPostBySlug(ctx context.Context, req *v1.GetPostBySlugReq) (*v1.GetPostDetailResp, error) {
-	post, err := s.postRepo.GetBySlug(ctx, req.Slug)
-	if err != nil {
-		return nil, errors.ErrPostNotFound
 	}
 
 	if post.Status != v1.PostStatusPublished {
@@ -431,8 +439,12 @@ func (s *apiService) GetArchiveList(ctx context.Context) (*v1.ArchiveList, error
 }
 
 // GetPostNeighbors 返回上下篇文章（按 pinned DESC, published_at DESC 排序）
-func (s *apiService) GetPostNeighbors(ctx context.Context, slug string) (*v1.GetPostNeighborsResp, error) {
-	post, err := s.postRepo.GetBySlug(ctx, slug)
+func (s *apiService) GetPostNeighbors(ctx context.Context, id string) (*v1.GetPostNeighborsResp, error) {
+	postID, err := xid.ParseID(id)
+	if err != nil {
+		return nil, errors.ErrPostNotFound
+	}
+	post, err := s.postRepo.GetByID(ctx, postID)
 	if err != nil {
 		return nil, errors.ErrPostNotFound
 	}
@@ -468,8 +480,12 @@ func neighborItem(p *model.Post) *v1.PostNeighborItem {
 }
 
 // GetPostRelated 返回相关文章（标签重叠 + 分类加成 + 时间新鲜度评分）
-func (s *apiService) GetPostRelated(ctx context.Context, slug string) (*v1.GetPostRelatedResp, error) {
-	post, err := s.postRepo.GetBySlug(ctx, slug)
+func (s *apiService) GetPostRelated(ctx context.Context, id string) (*v1.GetPostRelatedResp, error) {
+	postID, err := xid.ParseID(id)
+	if err != nil {
+		return nil, errors.ErrPostNotFound
+	}
+	post, err := s.postRepo.GetByID(ctx, postID)
 	if err != nil {
 		return nil, errors.ErrPostNotFound
 	}

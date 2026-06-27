@@ -5,12 +5,12 @@ import "context"
 // APIService 前台展示服务接口
 type APIService interface {
 	GetPostList(ctx context.Context, req *GetPostListReq) (*PostList, error)
-	GetPostMeta(ctx context.Context) ([]*PostMeta, error)
+	GetCalendarData(ctx context.Context) (*CalendarData, error)
+	GetRandomPosts(ctx context.Context, excludeIDs []string, count int) (*GetRandomPostsResp, error)
 	GetPostDetail(ctx context.Context, req *GetPostDetailReq) (*GetPostDetailResp, error)
-	GetPostBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostDetailResp, error)
 	GetCategoryList(ctx context.Context) (*CategoryList, error)
 	GetTagList(ctx context.Context) (*TagList, error)
 	GetArchiveList(ctx context.Context) (*ArchiveList, error)
-	GetPostNeighbors(ctx context.Context, slug string) (*GetPostNeighborsResp, error)
-	GetPostRelated(ctx context.Context, slug string) (*GetPostRelatedResp, error)
+	GetPostNeighbors(ctx context.Context, id string) (*GetPostNeighborsResp, error)
+	GetPostRelated(ctx context.Context, id string) (*GetPostRelatedResp, error)
 }

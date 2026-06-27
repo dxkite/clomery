@@ -1,12 +1,37 @@
 package v1
 
 import (
+	"strconv"
+	"strings"
+
 	"clomery/pkg/logx"
 	"clomery/pkg/response"
 	"clomery/pkg/validator"
 
 	"github.com/gin-gonic/gin"
 )
+
+func splitNonEmpty(s, sep string) []string {
+	parts := strings.Split(s, sep)
+	out := parts[:0]
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseCount(s string, min, max int) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, err
+	}
+	if n < min || n > max {
+		return 0, strconv.ErrRange
+	}
+	return n, nil
+}
 
 // APIHandler 前台展示处理器
 type APIHandler struct {
@@ -115,30 +140,34 @@ func (h *APIHandler) GetPostRelated(c *gin.Context) {
 	response.Success(c.Writer, resp)
 }
 
-// GetPostMeta 获取全部文章轻量元数据
-func (h *APIHandler) GetPostMeta(c *gin.Context) {
-	resp, err := h.apiService.GetPostMeta(c)
+// GetCalendarData 获取日历组件所需数据
+func (h *APIHandler) GetCalendarData(c *gin.Context) {
+	resp, err := h.apiService.GetCalendarData(c)
 	if err != nil {
-		logx.G(c).WithError(err).Error("获取文章元数据失败")
+		logx.G(c).WithError(err).Error("获取日历数据失败")
 		response.Error(c, c.Writer, err)
 		return
 	}
 	response.Success(c.Writer, resp)
 }
 
-// GetPostBySlug 按 slug 获取文章详情
-func (h *APIHandler) GetPostBySlug(c *gin.Context) {
-	req := &GetPostBySlugReq{
-		Slug: c.Param("slug"),
+// GetRandomPosts 获取随机推荐文章
+func (h *APIHandler) GetRandomPosts(c *gin.Context) {
+	excludeStr := c.Query("excludeIds")
+	var excludeIDs []string
+	if excludeStr != "" {
+		excludeIDs = splitNonEmpty(excludeStr, ",")
 	}
-
-	resp, err := h.apiService.GetPostBySlug(c, req)
+	count := 5
+	if n, err := parseCount(c.Query("count"), 1, 20); err == nil {
+		count = n
+	}
+	resp, err := h.apiService.GetRandomPosts(c, excludeIDs, count)
 	if err != nil {
-		logx.G(c).WithError(err).Error("获取文章详情失败")
+		logx.G(c).WithError(err).Error("获取随机文章失败")
 		response.Error(c, c.Writer, err)
 		return
 	}
-
 	response.Success(c.Writer, resp)
 }
 
@@ -149,8 +178,8 @@ func RegisterAPIRoutes(v1Group *gin.RouterGroup, apiService APIService) {
 	articleGroup := v1Group.Group("/posts")
 	{
 		articleGroup.GET("", h.GetPostList)
-		articleGroup.GET("/meta", h.GetPostMeta)
-		articleGroup.GET("/slug/:slug", h.GetPostBySlug)
+		articleGroup.GET("/calendar", h.GetCalendarData)
+		articleGroup.GET("/random", h.GetRandomPosts)
 		articleGroup.GET("/:id", h.GetPostDetail)
 		articleGroup.GET("/:id/neighbors", h.GetPostNeighbors)
 		articleGroup.GET("/:id/related", h.GetPostRelated)

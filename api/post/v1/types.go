@@ -13,24 +13,57 @@ type GetPostListReq struct {
 	Order      string `form:"order" validate:"omitempty,oneof=asc desc"`
 }
 
-// PostMeta 文章轻量元数据（供日历、随机推荐等客户端组件使用）
-type PostMeta struct {
-	Slug        string `json:"slug"`
+// ==================== 日历组件 DTO ====================
+
+// CalendarPost 日历日期下的文章摘要
+type CalendarPost struct {
+	ID        string `json:"id"`        // xid base64url
+	Title     string `json:"title"`
+	Published string `json:"published"` // RFC3339 时间字符串
+}
+
+// HeatmapCell 年度热力图单元格
+type HeatmapCell struct {
+	Year  int `json:"year"`
+	Month int `json:"month"` // 0-indexed (0-11)
+	Week  int `json:"week"`  // 0-3（每月第几周）
+	Count int `json:"count"`
+}
+
+// HeatmapKey 热力图 map key（不导出至 JSON）
+type HeatmapKey struct {
+	Year  int
+	Month int
+	Week  int
+}
+
+// CalendarData 日历组件所需完整数据（服务端组装，避免前端大量处理）
+type CalendarData struct {
+	DateMap map[string][]*CalendarPost `json:"dateMap"` // "YYYY-MM-DD" -> 当日文章列表
+	Heatmap []*HeatmapCell             `json:"heatmap"` // 全量热力图数据
+	Years   []int                      `json:"years"`   // 有文章的年份列表（降序）
+}
+
+// ==================== 随机推荐 DTO ====================
+
+// RandomPost 随机推荐文章
+type RandomPost struct {
+	ID          string `json:"id"`
 	Title       string `json:"title"`
 	Summary     string `json:"summary"`
-	Published   int64  `json:"published"`   // Unix 毫秒时间戳
-	Category    string `json:"category"`    // 分类名称
+	Published   string `json:"published"` // RFC3339 时间字符串
+	Category    string `json:"category"`
 	HasPassword bool   `json:"hasPassword"`
+}
+
+// GetRandomPostsResp 随机文章响应
+type GetRandomPostsResp struct {
+	Items []*RandomPost `json:"items"`
 }
 
 // GetPostDetailReq 文章详情请求（按 xid）
 type GetPostDetailReq struct {
 	ID string `json:"id" validate:"required"`
-}
-
-// GetPostBySlugReq 文章详情请求（按 slug）
-type GetPostBySlugReq struct {
-	Slug string `json:"slug" validate:"required"`
 }
 
 type GetPostDetailResp struct {
