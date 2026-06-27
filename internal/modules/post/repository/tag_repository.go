@@ -105,9 +105,9 @@ func (r *tagRepository) List(ctx context.Context) ([]*model.Tag, error) {
 func (r *tagRepository) CountArticlesByTag(ctx context.Context, tagID int64) (int64, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).
-		Table("article_tags").
-		Joins("JOIN articles ON article_tags.article_id = articles.id").
-		Where("article_tags.tag_id = ? AND articles.status = ? AND articles.deleted_at IS NULL", tagID, "published").
+		Table("post_tags").
+		Joins("JOIN posts ON post_tags.post_id = posts.id").
+		Where("post_tags.tag_id = ? AND posts.status = ? AND posts.deleted_at IS NULL", tagID, "published").
 		Count(&count).Error; err != nil {
 		return 0, errorx.System(err)
 	}

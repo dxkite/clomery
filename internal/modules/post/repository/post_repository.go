@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"time"
+
 	"clomery/internal/infra"
 	"clomery/internal/modules/post/errors"
 	"clomery/internal/modules/post/model"
@@ -22,6 +24,16 @@ type PostRepository interface {
 	RemoveTags(ctx context.Context, postID int64) error
 	GetTagsByPostID(ctx context.Context, postID int64) ([]*model.Tag, error)
 	GetPostIDsByTagID(ctx context.Context, tagID int64) ([]int64, error)
+
+	// GetNeighbors 按 (pinned DESC, published_at DESC) 排序后，返回当前文章的前后篇。
+	// prev = 更早（右箭头），next = 更新（左箭头）。
+	GetNeighbors(ctx context.Context, postID int64) (prev *model.Post, next *model.Post, err error)
+
+	// GetRelatedCandidates 返回最近 limit 篇已发布文章（不含当前文章、不含密码保护），用于相关文章评分。
+	GetRelatedCandidates(ctx context.Context, postID int64, limit int) ([]*model.Post, error)
+
+	// GetTagIDsByPostIDs 批量获取文章的标签 ID 映射，避免 N+1 查询。
+	GetTagIDsByPostIDs(ctx context.Context, postIDs []int64) (map[int64][]int64, error)
 }
 
 type PostFilter struct {
@@ -196,4 +208,74 @@ func (r *postRepository) GetPostIDsByTagID(ctx context.Context, tagID int64) ([]
 		return nil, errorx.System(err)
 	}
 	return postIDs, nil
+}
+
+func (r *postRepository) GetNeighbors(ctx context.Context, postID int64) (prev *model.Post, next *model.Post, err error) {
+	type neighborRow struct {
+		ID          int64      `gorm:"column:id"`
+		Title       string     `gorm:"column:title"`
+		Slug        string     `gorm:"column:slug"`
+		PublishedAt *time.Time `gorm:"column:published_at"`
+		Direction   string     `gorm:"column:direction"`
+	}
+	var rows []neighborRow
+	rawSQL := `
+		WITH ranked AS (
+			SELECT id, title, slug, published_at,
+			       ROW_NUMBER() OVER (ORDER BY pinned DESC, published_at DESC) AS rn
+			FROM posts
+			WHERE status = 'published' AND deleted_at IS NULL
+		),
+		cur AS (SELECT rn FROM ranked WHERE id = ?)
+		SELECT r.id, r.title, r.slug, r.published_at,
+		       CASE WHEN r.rn < cur.rn THEN 'next' ELSE 'prev' END AS direction
+		FROM ranked r
+		JOIN cur ON (r.rn = cur.rn - 1 OR r.rn = cur.rn + 1)`
+	if err = r.db.WithContext(ctx).Raw(rawSQL, postID).Scan(&rows).Error; err != nil {
+		return nil, nil, errorx.System(err)
+	}
+	for _, row := range rows {
+		p := &model.Post{ID: row.ID, Title: row.Title, Slug: row.Slug, PublishedAt: row.PublishedAt}
+		if row.Direction == "next" {
+			next = p
+		} else {
+			prev = p
+		}
+	}
+	return prev, next, nil
+}
+
+func (r *postRepository) GetRelatedCandidates(ctx context.Context, postID int64, limit int) ([]*model.Post, error) {
+	var posts []*model.Post
+	if err := r.db.WithContext(ctx).
+		Where("status = ? AND id != ? AND password = '' AND deleted_at IS NULL", "published", postID).
+		Order("published_at DESC").
+		Limit(limit).
+		Find(&posts).Error; err != nil {
+		return nil, errorx.System(err)
+	}
+	return posts, nil
+}
+
+func (r *postRepository) GetTagIDsByPostIDs(ctx context.Context, postIDs []int64) (map[int64][]int64, error) {
+	if len(postIDs) == 0 {
+		return map[int64][]int64{}, nil
+	}
+	type ptRow struct {
+		PostID int64 `gorm:"column:post_id"`
+		TagID  int64 `gorm:"column:tag_id"`
+	}
+	var ptRows []ptRow
+	if err := r.db.WithContext(ctx).
+		Table("post_tags").
+		Select("post_id, tag_id").
+		Where("post_id IN ?", postIDs).
+		Scan(&ptRows).Error; err != nil {
+		return nil, errorx.System(err)
+	}
+	result := make(map[int64][]int64)
+	for _, row := range ptRows {
+		result[row.PostID] = append(result[row.PostID], row.TagID)
+	}
+	return result, nil
 }

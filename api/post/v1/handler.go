@@ -91,6 +91,46 @@ func (h *APIHandler) GetArchiveList(c *gin.Context) {
 	response.Success(c.Writer, resp)
 }
 
+// GetPostNeighbors 获取上下篇文章
+func (h *APIHandler) GetPostNeighbors(c *gin.Context) {
+	slug := c.Param("id")
+	resp, err := h.apiService.GetPostNeighbors(c, slug)
+	if err != nil {
+		logx.G(c).WithError(err).Error("获取上下篇失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+	response.Success(c.Writer, resp)
+}
+
+// GetPostRelated 获取相关文章
+func (h *APIHandler) GetPostRelated(c *gin.Context) {
+	slug := c.Param("id")
+	resp, err := h.apiService.GetPostRelated(c, slug)
+	if err != nil {
+		logx.G(c).WithError(err).Error("获取相关文章失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+	response.Success(c.Writer, resp)
+}
+
+// GetPostBySlug 按 slug 获取文章详情
+func (h *APIHandler) GetPostBySlug(c *gin.Context) {
+	req := &GetPostBySlugReq{
+		Slug: c.Param("slug"),
+	}
+
+	resp, err := h.apiService.GetPostBySlug(c, req)
+	if err != nil {
+		logx.G(c).WithError(err).Error("获取文章详情失败")
+		response.Error(c, c.Writer, err)
+		return
+	}
+
+	response.Success(c.Writer, resp)
+}
+
 // RegisterAPIRoutes 注册前台展示路由
 func RegisterAPIRoutes(v1Group *gin.RouterGroup, apiService APIService) {
 	h := NewAPIHandler(apiService)
@@ -98,7 +138,10 @@ func RegisterAPIRoutes(v1Group *gin.RouterGroup, apiService APIService) {
 	articleGroup := v1Group.Group("/posts")
 	{
 		articleGroup.GET("", h.GetPostList)
+		articleGroup.GET("/slug/:slug", h.GetPostBySlug)
 		articleGroup.GET("/:id", h.GetPostDetail)
+		articleGroup.GET("/:id/neighbors", h.GetPostNeighbors)
+		articleGroup.GET("/:id/related", h.GetPostRelated)
 	}
 
 	v1Group.GET("/categories", h.GetCategoryList)

@@ -13,13 +13,18 @@ type GetPostListReq struct {
 	Order      string `form:"order" validate:"omitempty,oneof=asc desc"`
 }
 
-// GetPostDetailReq 文章详情请求
+// GetPostDetailReq 文章详情请求（按 xid）
 type GetPostDetailReq struct {
 	ID string `json:"id" validate:"required"`
 }
 
+// GetPostBySlugReq 文章详情请求（按 slug）
+type GetPostBySlugReq struct {
+	Slug string `json:"slug" validate:"required"`
+}
+
 type GetPostDetailResp struct {
-	Post    *Post       `json:"post,omitempty"`
+	Post       *Post          `json:"post,omitempty"`
 	Extensions map[string]any `json:"extensions,omitempty"`
 }
 
@@ -37,6 +42,11 @@ type Post struct {
 	CategoryName string `json:"categoryName,omitempty"`
 	Tags         []Tag  `json:"tags,omitempty"`
 	PublishedAt  string `json:"publishedAt,omitempty"`
+	Pinned       bool   `json:"pinned,omitempty"`
+	Lang         string `json:"lang,omitempty"`
+	HasPassword  bool   `json:"hasPassword,omitempty"`
+	Password     string `json:"password,omitempty"`
+	PasswordHint string `json:"passwordHint,omitempty"`
 }
 
 // PostList 文章列表响应
@@ -77,6 +87,28 @@ type Tag struct {
 type TagList struct {
 	Total int64  `json:"total,omitempty"`
 	Items []*Tag `json:"items,omitempty"`
+}
+
+// ==================== 上下篇 / 相关文章 DTO ====================
+
+// PostNeighborItem 上/下一篇摘要
+type PostNeighborItem struct {
+	ID          string `json:"id,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Slug        string `json:"slug,omitempty"`
+	PublishedAt string `json:"publishedAt,omitempty"`
+}
+
+// GetPostNeighborsResp 上下篇响应
+// Next = 更新的文章（左箭头），Prev = 更早的文章（右箭头）
+type GetPostNeighborsResp struct {
+	Prev *PostNeighborItem `json:"prev,omitempty"`
+	Next *PostNeighborItem `json:"next,omitempty"`
+}
+
+// GetPostRelatedResp 相关文章响应
+type GetPostRelatedResp struct {
+	Items []*Post `json:"items,omitempty"`
 }
 
 // ==================== 归档相关 DTO ====================

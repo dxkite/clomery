@@ -158,6 +158,16 @@ func InitializeMigrateApp(cfg *config.Config) (*MigrateApp, error) {
 	return migrateApp, nil
 }
 
+// InitializeSeedApp 初始化测试数据填充脚本
+func InitializeSeedApp(cfg *config.Config) (*SeedApp, error) {
+	loggerInterface := database.NewLogger()
+	persistence, err := infra.NewPersistence(cfg, loggerInterface)
+	if err != nil {
+		return nil, err
+	}
+	return NewSeedApp(persistence), nil
+}
+
 // wire.go:
 
 // ServerProviderSet 服务器提供者集合
