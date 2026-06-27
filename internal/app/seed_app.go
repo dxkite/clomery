@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"clomery/internal/infra"
 	"clomery/internal/modules/post/model"
+	sitecfgmodel "clomery/internal/modules/sitecfg/model"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -45,6 +47,64 @@ func (s *SeedApp) Run(ctx context.Context) error {
 	}
 	if err := s.seedPostTags(ctx); err != nil {
 		return fmt.Errorf("post_tags: %w", err)
+	}
+	if err := s.seedConfigs(ctx); err != nil {
+		return fmt.Errorf("configs: %w", err)
+	}
+	return nil
+}
+
+func (s *SeedApp) seedConfigs(ctx context.Context) error {
+	type entry struct {
+		Key   string
+		Value any
+	}
+	entries := []entry{
+		{"site", map[string]any{
+			"title":      "Clomery Blog",
+			"subtitle":   "探索技术与生活",
+			"lang":       "zh_CN",
+			"themeColor": map[string]any{"hue": 250, "fixed": false},
+			"banner": map[string]any{
+				"enable": false, "src": "", "position": "center",
+				"credit": map[string]any{"enable": false, "text": "", "url": ""},
+			},
+			"toc":     map[string]any{"enable": true, "depth": 2},
+			"favicon": []any{},
+		}},
+		{"profile", map[string]any{
+			"avatar": "/avatar.jpg",
+			"name":   "dxkite",
+			"bio":    "你现在的知识能给以前的你带来什么改变？",
+			"links": []any{
+				map[string]any{"name": "GitHub", "url": "https://github.com/dxkite", "icon": "fa6-brands:github"},
+			},
+		}},
+		{"navbar", map[string]any{
+			"links": []any{
+				map[string]any{"name": "文章", "url": "/", "external": false},
+				map[string]any{"name": "归档", "url": "/archive/", "external": false},
+				map[string]any{"name": "关于", "url": "/about/", "external": false},
+				map[string]any{"name": "GitHub", "url": "https://github.com/dxkite", "external": true},
+			},
+		}},
+		{"license", map[string]any{
+			"enable": true,
+			"name":   "CC BY-NC-SA 4.0",
+			"url":    "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+		}},
+	}
+	for _, e := range entries {
+		b, err := json.Marshal(e.Value)
+		if err != nil {
+			return err
+		}
+		cfg := sitecfgmodel.SiteConfig{Key: e.Key, Value: string(b)}
+		if err := s.db.WithContext(ctx).
+			Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&cfg).Error; err != nil {
+			return fmt.Errorf("config %s: %w", e.Key, err)
+		}
 	}
 	return nil
 }
@@ -123,7 +183,7 @@ func (s *SeedApp) seedPosts(ctx context.Context) error {
 
 现在每篇文章的 SSR 渲染约 400ms，对于个人博客完全可以接受。后续计划加入全文搜索和评论系统。`,
 			Summary: "记录从 Hugo 静态博客迁移到 Astro SSR + Go 后端的全过程，包括技术选型、架构设计和踩坑经历。",
-			Author: "dxkite", Status: "published", Pinned: true, Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Pinned: true, Lang: "zh_CN",
 			ViewCount: 2341, CategoryID: ptr[int64](10),
 			PublishedAt: mustTime("2026-06-01 10:00:00"),
 		},
@@ -175,7 +235,7 @@ select 语句让一个 goroutine 可以等待多个通信操作，常用于实�
 2. **Pipeline**：多阶段数据处理，每阶段一个 goroutine
 3. **Fan-out / Fan-in**：并行处理后汇总结果`,
 			Summary: "深入讲解 Go 并发编程核心概念：goroutine、channel、select，以及 Worker Pool、Pipeline 等常用并发模式。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1876, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-05-20 14:00:00"),
 		},
@@ -205,7 +265,7 @@ select 语句让一个 goroutine 可以等待多个通信操作，常用于实�
 - clone() 不是坏事，先 clone 后优化
 - 多读编译器错误信息，它们比你想的更有帮助`,
 			Summary: "Rust 所有权、借用、生命周期三大核心概念的直观解释，从困惑到顿悟的学习路径。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1243, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-05-10 09:00:00"),
 		},
@@ -231,7 +291,7 @@ select 语句让一个 goroutine 可以等待多个通信操作，常用于实�
 
 使用结构化日志（JSON 格式）配合集中日志收集系统，设置日志文件大小上限和轮转策略。`,
 			Summary: "整理生产环境中 Docker 容器化部署的最佳实践，包括多阶段构建、健康检查、资源限制和日志管理。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 987, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-04-28 11:00:00"),
 		},
@@ -259,7 +319,7 @@ MySQL InnoDB 使用 B+ 树作为索引结构：所有数据存储在叶子节点
 
 当查询只需要索引中包含的列时，MySQL 可以直接从索引中读取数据而无需回表，大幅提升查询性能。`,
 			Summary: "从 B+ 树原理出发，讲解 MySQL 索引失效场景、EXPLAIN 分析方法和覆盖索引优化技巧。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1654, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-04-15 10:00:00"),
 		},
@@ -285,7 +345,7 @@ Redis 不只是缓存，但作为缓存使用时有些模式需要特别注意�
 
 热点 Key 可以通过本地缓存（进程内 sync.Map）做二级缓存，减轻 Redis 压力，同时注意本地缓存的一致性处理。`,
 			Summary: "Redis 缓存常用设计模式：Cache-Aside、缓存穿透防护、缓存雪崩防护和热点 Key 处理方案。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1123, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-04-05 15:00:00"),
 		},
@@ -311,7 +371,7 @@ TypeScript 4.1 引入的模板字面量类型让你可以在类型层面操作�
 
 通过组合 Pick、Omit、Required、Partial 等内置工具类型，可以构建出精确描述业务需求的复杂类型，减少 any 的使用。`,
 			Summary: "深入 TypeScript 高级类型系统：条件类型、映射类型、infer 关键字和模板字面量类型的实战用法。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 892, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-03-25 10:00:00"),
 		},
@@ -339,7 +399,7 @@ TypeScript 4.1 引入的模板字面量类型让你可以在类型层面操作�
 
 引入 OpenTelemetry 做链路追踪，将一个请求在多个服务间的完整调用链路串联起来，方便排查跨服务问题。`,
 			Summary: "从单体应用逐步演进到微服务架构的实践经验，包括拆分时机、gRPC 通信、服务发现和分布式追踪。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 743, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-03-15 14:00:00"),
 		},
@@ -368,7 +428,7 @@ TypeScript 4.1 引入的模板字面量类型让你可以在类型层面操作�
 
 通过 taskset 将进程绑定到特定 CPU 核心，减少 CPU 缓存失效，提高缓存命中率，适用于对延迟敏感的服务。`,
 			Summary: "Linux 服务器性能调优实战：CPU、内存、I/O、网络的分析工具和关键参数配置。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 634, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-03-05 10:00:00"),
 		},
@@ -394,7 +454,7 @@ asyncio.gather() 可以并发运行多个协程，等待所有结果。相比串
 
 asyncio 适合 I/O 密集型任务：HTTP 请求、数据库查询、文件读写。CPU 密集型任务应使用多进程（multiprocessing）而不是协程。`,
 			Summary: "Python asyncio 异步编程从基础到实战：协程、并发执行、异步上下文管理器，以及常见陷阱的规避方法。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 521, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2026-02-25 11:00:00"),
 		},
@@ -426,7 +486,7 @@ asyncio 适合 I/O 密集型任务：HTTP 请求、数据库查询、文件读�
 2. 每月至少 2 篇有深度的技术文章
 3. 为 1-2 个开源项目做出实质性贡献`,
 			Summary: "2025 年度总结，记录技术成长、读书清单、遗憾和 2026 年的计划。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1892, CategoryID: ptr[int64](2),
 			PublishedAt: mustTime("2026-01-05 20:00:00"),
 		},
@@ -448,7 +508,7 @@ asyncio 适合 I/O 密集型任务：HTTP 请求、数据库查询、文件读�
 
 真正的极简不是减少工具，而是减少**需要做决定的次数**。固定的工作时间、固定的休息时间、不在工作时间浏览社交媒体。`,
 			Summary: "从 20+ 工具减到 7 个的极简工作流实践，以及为什么少即是多的思考。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 678, CategoryID: ptr[int64](2),
 			PublishedAt: mustTime("2025-12-20 09:00:00"),
 		},
@@ -480,7 +540,7 @@ Fork 仓库 → 创建功能分支 → 修改并提交（使用约定式提交�
 
 一次性贡献者很多，但长期贡献者才真正推动项目发展。选择一个你真正使用且有兴趣的项目，持续关注它的 issue 和讨论。`,
 			Summary: "从使用者成为开源贡献者的实用指南：选择项目、第一个 PR 做什么、贡献流程和长期参与策略。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 543, CategoryID: ptr[int64](6),
 			PublishedAt: mustTime("2025-12-10 14:00:00"),
 		},
@@ -506,7 +566,7 @@ nvim-treesitter 提供语法高亮、nvim-lspconfig 连接语言服务器、nvim
 
 每一行配置你都应该知道它做什么。不要复制别人的整套配置，从最小配置开始逐步添加你真正需要的东西。`,
 			Summary: "从零开始配置 Neovim：最小可用配置、必备插件选择和 Go/TypeScript LSP 配置，打造 IDE 级开发体验。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1245, CategoryID: ptr[int64](4),
 			PublishedAt: mustTime("2025-11-25 10:00:00"),
 		},
@@ -532,7 +592,7 @@ git bisect 使用二分法自动找出引入 bug 的提交。标记一个好的�
 
 给常用的长命令创建别名，如 lg 代替带图形的 log 命令，st 代替 status -sb 等。`,
 			Summary: "超越 add/commit/push 的 Git 进阶技巧：交互式暂存、修改历史、bisect 调试和实用别名配置。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 876, CategoryID: ptr[int64](4),
 			PublishedAt: mustTime("2025-11-15 14:00:00"),
 		},
@@ -560,7 +620,7 @@ DDIA（Designing Data-Intensive Applications）系统讲述了构建可靠、可
 
 **评分：** ★★★★★`,
 			Summary: "《Designing Data-Intensive Applications》读后感，重点讲复制、事务和流处理三章的核心收获。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 934, CategoryID: ptr[int64](5),
 			PublishedAt: mustTime("2025-11-05 20:00:00"),
 		},
@@ -586,7 +646,7 @@ Clean Code 是 2008 年写的书。把它当作思考框架，而不是规则手
 
 **评分：** ★★★★☆`,
 			Summary: "《代码整洁之道》读后感，分享认同的理念和持保留意见的建议，以及如何辩证地阅读经典技术书。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 756, CategoryID: ptr[int64](5),
 			PublishedAt: mustTime("2025-10-25 15:00:00"),
 		},
@@ -616,7 +676,7 @@ QPS 到 5000 后，数据库成为瓶颈。加入 Redis 缓存热点数据，选
 
 架构演进要由真实问题驱动，而不是提前设计一个"完美"架构。每次演进都有成本，要确保收益大于成本。`,
 			Summary: "真实的架构演进记录：从简单 CRUD 到缓存、消息队列再到事件溯源，每次演进背后的驱动因素和权衡。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1034, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2025-10-15 10:00:00"),
 		},
@@ -647,7 +707,7 @@ QPS 到 5000 后，数据库成为瓶颈。加入 Redis 缓存热点数据，选
 
 用平均响应时间衡量性能；压测环境和生产差异太大；忽略 GC 压力对延迟分布的影响。`,
 			Summary: "性能压测方法论：明确目标、选择工具、关键指标分析，以及常见误区规避。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 689, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2025-10-05 14:00:00"),
 		},
@@ -673,7 +733,7 @@ async/await 是 Promise 的语法糖。await 表达式之后的代码相当于 .
 
 Node.js 的事件循环有多个阶段，process.nextTick 比 Promise 微任务更早执行，setImmediate 在 I/O 阶段之后执行。`,
 			Summary: "从底层理解 JavaScript 事件循环：执行栈、宏任务微任务的执行顺序，以及 async/await 背后的机制。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1123, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2025-09-25 10:00:00"),
 		},
@@ -705,7 +765,7 @@ Node.js 的事件循环有多个阶段，process.nextTick 比 Promise 微任务�
 
 代码是给人读的，顺便让机器执行。简单胜于聪明。先让它工作，再让它正确，最后让它快。`,
 			Summary: "写代码 10 年后的软件开发哲学反思：关于设计、复杂性、测试和技术选型的变化与坚守。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 1456, CategoryID: ptr[int64](3),
 			PublishedAt: mustTime("2025-09-15 20:00:00"),
 		},
@@ -731,7 +791,7 @@ Go 1.18 引入泛型，但并不是所有地方都适合用。本文讨论泛型
 
 先写具体类型，当你发现三次以上重复模式，再考虑泛型。泛型适合库代码，业务代码里要谨慎。`,
 			Summary: "Go 泛型的正确使用场景：通用数据结构、通用算法，以及什么时候不应该用泛型的判断原则。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 678, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2025-09-05 10:00:00"),
 		},
@@ -757,7 +817,7 @@ tokio 使用工作窃取（Work Stealing）调度算法：每个工作线程有�
 
 tokio::spawn 用于独立的并发任务；join! 用于并发等待多个 Future；select! 用于竞争多个 Future（取最先完成的）。`,
 			Summary: "深入 tokio 异步运行时内部原理：Future 状态机、工作窃取调度器和阻塞操作的正确处理方式。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 534, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2025-08-25 10:00:00"),
 		},
@@ -787,7 +847,7 @@ tokio::spawn 用于独立的并发任务；join! 用于并发等待多个 Future
 
 先存够 12 个月的生活费；做 10 个小产品比做 1 个大产品更容易找到感觉。`,
 			Summary: "独立开发一年的真实记录：失败的第一个产品、改变策略后的转机，以及独立开发的真实状态和建议。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 2134, CategoryID: ptr[int64](2),
 			PublishedAt: mustTime("2025-08-15 20:00:00"),
 		},
@@ -815,7 +875,7 @@ tokio::spawn 用于独立的并发任务；join! 用于并发等待多个 Future
 
 **评分：** ★★★★★`,
 			Summary: "《人月神话》读后感：人月不可互换、概念完整性、第二系统效应和没有银弹——50 年前的洞见为何至今有效。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 843, CategoryID: ptr[int64](5),
 			PublishedAt: mustTime("2025-08-05 20:00:00"),
 		},
@@ -825,10 +885,10 @@ tokio::spawn 用于独立的并发任务；join! 用于并发等待多个 Future
 
 这是一篇密码保护文章，用于测试密码保护功能。内容已加密，需要密码才能查看。`,
 			Summary: "密码保护测试文章。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			Password:     "test123",
 			PasswordHint: "提示：三位数字加字母",
-			ViewCount: 0, CategoryID: nil,
+			ViewCount:    0, CategoryID: nil,
 			PublishedAt: mustTime("2025-07-20 10:00:00"),
 		},
 		{
@@ -855,7 +915,7 @@ context 是 Go 标准库中最常用也最容易误用的包之一。
 
 **定期检查 ctx.Done()**：长时间运行的操作应该在循环中检查 context 是否已取消，以便及时退出。`,
 			Summary: "Go context 包的三个核心用途、正确用法示例，以及最常见的误用场景：存储在结构体、忽略 cancel 函数。",
-			Author: "dxkite", Status: "published", Lang: "zh_CN",
+			Author:  "dxkite", Status: "published", Lang: "zh_CN",
 			ViewCount: 923, CategoryID: ptr[int64](1),
 			PublishedAt: mustTime("2025-07-15 10:00:00"),
 		},
