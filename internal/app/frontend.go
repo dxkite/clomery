@@ -76,7 +76,7 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 			astroruntime.WithEnv(map[string]string{
 				"API_BASE_URL": fmt.Sprintf("http://127.0.0.1:%d", a.cfg.Server.Frontend.Port),
 			}),
-			astroruntime.WithMaxExecutionTime(60000), // 60s 兜底，防止 Promise 永不 settle 卡死 pool slot
+			astroruntime.WithRequestTimeout(60*time.Second), // ctx 超时：Await() 检测 ctx.Done() 释放 pool slot
 		),
 	)
 	if err != nil {
