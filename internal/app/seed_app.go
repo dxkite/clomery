@@ -89,6 +89,7 @@ func (s *SeedApp) seedConfigs(ctx context.Context) error {
 				map[string]any{"name": "文章", "url": "/", "external": false},
 				map[string]any{"name": "归档", "url": "/archive/", "external": false},
 				map[string]any{"name": "关于", "url": "/about/", "external": false},
+				map[string]any{"name": "友链", "url": "/friends/", "external": false},
 				map[string]any{"name": "GitHub", "url": "https://github.com/dxkite", "external": true},
 			},
 		}},
@@ -110,7 +111,11 @@ func (s *SeedApp) seedConfigs(ctx context.Context) error {
 			return fmt.Errorf("config %s: %w", e.Key, err)
 		}
 	}
-	return nil
+	// navbar 结构变化时强制更新（如新增友链导航项）
+	navbarEntry := entries[2] // navbar
+	nb, _ := json.Marshal(navbarEntry.Value)
+	return s.db.WithContext(ctx).
+		Exec("UPDATE site_configs SET `value`=? WHERE `key`='navbar'", string(nb)).Error
 }
 
 func (s *SeedApp) seedCategories(ctx context.Context) error {
@@ -1020,7 +1025,14 @@ func (s *SeedApp) seedFriends(ctx context.Context) error {
 			SiteURL: "https://example.com",
 			Tags:    `[]`, Weight: 10, Enabled: false},
 	}
-	return s.db.WithContext(ctx).
+	// Select("*") 强制包含零值字段（如 enabled=false），避免 GORM 跳过零值导致 DB default:true 生效
+	if err := s.db.WithContext(ctx).
+		Select("*").
 		Clauses(clause.OnConflict{DoNothing: true}).
-		Create(&links).Error
+		Create(&links).Error; err != nil {
+		return err
+	}
+	// DoNothing 不更新已存在行，显式修正已入库的 enabled 值
+	return s.db.WithContext(ctx).
+		Exec("UPDATE friend_links SET enabled=0 WHERE id=5").Error
 }
