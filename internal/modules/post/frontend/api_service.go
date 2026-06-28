@@ -171,6 +171,7 @@ func (s *apiService) GetCalendarData(ctx context.Context) (*v1.CalendarData, err
 
 		dateMap[dateKey] = append(dateMap[dateKey], &v1.CalendarPost{
 			ID:        xid.FormatID(post.ID),
+			Slug:      post.Slug,
 			Title:     post.Title,
 			Published: t.Format(time.RFC3339),
 		})
@@ -214,17 +215,24 @@ func (s *apiService) GetRandomPosts(ctx context.Context, excludeIDs []string, co
 	}
 
 	excludeSet := map[int64]struct{}{}
+	excludeSlugSet := map[string]struct{}{}
 	for _, idStr := range excludeIDs {
 		if id, err := xid.ParseID(idStr); err == nil {
 			excludeSet[id] = struct{}{}
+		} else {
+			excludeSlugSet[idStr] = struct{}{}
 		}
 	}
 
 	candidates := make([]*model.Post, 0, len(posts))
 	for _, p := range posts {
-		if _, excluded := excludeSet[p.ID]; !excluded {
-			candidates = append(candidates, p)
+		if _, excluded := excludeSet[p.ID]; excluded {
+			continue
 		}
+		if _, excluded := excludeSlugSet[p.Slug]; excluded {
+			continue
+		}
+		candidates = append(candidates, p)
 	}
 
 	globalRand.Shuffle(len(candidates), func(i, j int) {
@@ -249,6 +257,7 @@ func (s *apiService) GetRandomPosts(ctx context.Context, excludeIDs []string, co
 		}
 		items = append(items, &v1.RandomPost{
 			ID:          xid.FormatID(post.ID),
+			Slug:        post.Slug,
 			Title:       post.Title,
 			Summary:     post.Summary,
 			Published:   publishedStr,

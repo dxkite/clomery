@@ -98,6 +98,18 @@ func (s *SeedApp) seedConfigs(ctx context.Context) error {
 			"name":   "CC BY-NC-SA 4.0",
 			"url":    "https://creativecommons.org/licenses/by-nc-sa/4.0/",
 		}},
+		{"announcement", map[string]any{
+			"enable":   true,
+			"title":    "公告",
+			"content":  "欢迎来到 clomery 博客！基于 Go + Astro 构建的全栈博客系统。",
+			"closable": true,
+			"link": map[string]any{
+				"enable":   false,
+				"text":     "了解更多",
+				"url":      "/about/",
+				"external": false,
+			},
+		}},
 	}
 	for _, e := range entries {
 		b, err := json.Marshal(e.Value)
@@ -114,8 +126,15 @@ func (s *SeedApp) seedConfigs(ctx context.Context) error {
 	// navbar 结构变化时强制更新（如新增友链导航项）
 	navbarEntry := entries[2] // navbar
 	nb, _ := json.Marshal(navbarEntry.Value)
+	if err := s.db.WithContext(ctx).
+		Exec("UPDATE site_configs SET `value`=? WHERE `key`='navbar'", string(nb)).Error; err != nil {
+		return err
+	}
+	// announcement 配置强制更新
+	announcementEntry := entries[4] // announcement
+	ab, _ := json.Marshal(announcementEntry.Value)
 	return s.db.WithContext(ctx).
-		Exec("UPDATE site_configs SET `value`=? WHERE `key`='navbar'", string(nb)).Error
+		Exec("UPDATE site_configs SET `value`=? WHERE `key`='announcement'", string(ab)).Error
 }
 
 func (s *SeedApp) seedCategories(ctx context.Context) error {

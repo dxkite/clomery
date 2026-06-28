@@ -18,6 +18,7 @@ type GetPostListReq struct {
 // CalendarPost 日历日期下的文章摘要
 type CalendarPost struct {
 	ID        string `json:"id"`        // xid base64url
+	Slug      string `json:"slug"`
 	Title     string `json:"title"`
 	Published string `json:"published"` // RFC3339 时间字符串
 }
@@ -49,6 +50,7 @@ type CalendarData struct {
 // RandomPost 随机推荐文章
 type RandomPost struct {
 	ID          string `json:"id"`
+	Slug        string `json:"slug"`
 	Title       string `json:"title"`
 	Summary     string `json:"summary"`
 	Published   string `json:"published"` // RFC3339 时间字符串
