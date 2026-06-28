@@ -109,8 +109,11 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", router)
-	mux.Handle("/llms.txt", router) // 防止被 Astro SSR 拦截
-	mux.Handle("/_/", router)       // 防止被 Astro SSR 拦截
+	mux.Handle("/llms.txt", router)   // 防止被 Astro SSR 拦截
+	mux.Handle("/_/", router)         // 防止被 Astro SSR 拦截
+	mux.Handle("/rss.xml", router)    // 防止被 Astro SSR 拦截
+	mux.Handle("/sitemap.xml", router) // 防止被 Astro SSR 拦截
+	mux.Handle("/robots.txt", router) // 防止被 Astro SSR 拦截
 	mux.Handle("/", rt)
 
 	addr := fmt.Sprintf("%s:%d", a.cfg.Server.Frontend.Host, a.cfg.Server.Frontend.Port)
