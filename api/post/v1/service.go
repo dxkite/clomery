@@ -16,4 +16,6 @@ type APIService interface {
 	GetPostBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostDetailResp, error)
 	GetPostNeighborsBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostNeighborsResp, error)
 	GetPostRelatedBySlug(ctx context.Context, req *GetPostBySlugReq) (*GetPostRelatedResp, error)
+	// GetPostsForLlms 返回全量已发布文章摘要（含分类名和标签），供 llms.txt 生成
+	GetPostsForLlms(ctx context.Context) ([]*Post, error)
 }

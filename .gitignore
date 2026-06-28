@@ -1,4 +1,5 @@
 /runtime
 *.exe
 *.log
-/packsclomery.exe~
+/packs
+clomery.exe~

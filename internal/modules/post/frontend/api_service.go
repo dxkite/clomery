@@ -723,6 +723,86 @@ func (s *apiService) GetPostRelatedBySlug(ctx context.Context, req *v1.GetPostBy
 	return s.GetPostRelated(ctx, xid.FormatID(post.ID))
 }
 
+// GetPostsForLlms 批量全量获取已发布文章（含分类名、标签），用于 llms.txt 导出
+func (s *apiService) GetPostsForLlms(ctx context.Context) ([]*v1.Post, error) {
+	// 预加载全量分类和标签，避免 N+1 查询
+	allCategories, _ := s.categoryRepo.List(ctx)
+	catMap := make(map[int64]*model.Category, len(allCategories))
+	for _, c := range allCategories {
+		catMap[c.ID] = c
+	}
+
+	allTags, _ := s.tagRepo.List(ctx)
+	tagMap := make(map[int64]*model.Tag, len(allTags))
+	for _, t := range allTags {
+		tagMap[t.ID] = t
+	}
+
+	const batchSize = 100
+	var all []*v1.Post
+	offset := 0
+	for {
+		batch, total, err := s.postRepo.List(ctx, &repository.PostFilter{
+			Status: v1.PostStatusPublished,
+			Sort:   "published_at",
+			Order:  "desc",
+			Limit:  batchSize,
+			Offset: offset,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+
+		ids := make([]int64, len(batch))
+		for i, p := range batch {
+			ids[i] = p.ID
+		}
+		tagIDsByPost, _ := s.postRepo.GetTagIDsByPostIDs(ctx, ids)
+
+		for _, p := range batch {
+			dto := &v1.Post{
+				ID:          xid.FormatID(p.ID),
+				Title:       p.Title,
+				Slug:        p.Slug,
+				Summary:     p.Summary,
+				Author:      p.Author,
+				HasPassword: p.Password != "",
+			}
+			if p.PublishedAt != nil {
+				dto.PublishedAt = p.PublishedAt.UTC().Format(time.RFC3339)
+			}
+			if p.CategoryID != nil {
+				if cat := catMap[*p.CategoryID]; cat != nil {
+					dto.CategoryID = xid.FormatID(cat.ID)
+					dto.CategoryName = cat.Name
+				}
+			}
+			if tagIDs := tagIDsByPost[p.ID]; len(tagIDs) > 0 {
+				dto.Tags = make([]v1.Tag, 0, len(tagIDs))
+				for _, tid := range tagIDs {
+					if tag := tagMap[tid]; tag != nil {
+						dto.Tags = append(dto.Tags, v1.Tag{
+							ID:   xid.FormatID(tag.ID),
+							Name: tag.Name,
+							Slug: tag.Slug,
+						})
+					}
+				}
+			}
+			all = append(all, dto)
+		}
+
+		offset += len(batch)
+		if int64(offset) >= total {
+			break
+		}
+	}
+	return all, nil
+}
+
 func (m *apiService) initBus(bus *v1.PostBus) error {
 
 	bus.GetPostDetailResp.Subscribe(func(ctx context.Context, data *v1.GetPostDetailResp) error {

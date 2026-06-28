@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	v1friend "clomery/api/friend/v1"
+	v1llms "clomery/api/llms"
 	v1post "clomery/api/post/v1"
 	v1sitecfg "clomery/api/sitecfg/v1"
 	"clomery/config"
@@ -67,6 +68,9 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 	v1friend.RegisterAPIRoutes(v1Group, a.friendModule.APIService)
 	v1sitecfg.RegisterAPIRoutes(v1Group, a.sitecfgModule.AdminAPIService)
 
+	// AI 大模型内容访问路由
+	v1llms.NewHandler(a.postModule.APIService, a.sitecfgModule.AdminAPIService).RegisterRoutes(router)
+
 	// 加载 SSR pack
 	packPath := filepath.Join(a.cfg.View.TemplateDir, a.cfg.View.Name+".pack")
 	poolOpts := []astroruntime.PoolOption{
@@ -105,6 +109,8 @@ func (a *FrontendApp) Bootstrap(ctx context.Context) error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", router)
+	mux.Handle("/llms.txt", router) // 防止被 Astro SSR 拦截
+	mux.Handle("/_/", router)       // 防止被 Astro SSR 拦截
 	mux.Handle("/", rt)
 
 	addr := fmt.Sprintf("%s:%d", a.cfg.Server.Frontend.Host, a.cfg.Server.Frontend.Port)
