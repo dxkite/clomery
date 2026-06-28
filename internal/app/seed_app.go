@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clomery/internal/infra"
+	friendmodel "clomery/internal/modules/friend/model"
 	"clomery/internal/modules/post/model"
 	sitecfgmodel "clomery/internal/modules/sitecfg/model"
 
@@ -50,6 +51,9 @@ func (s *SeedApp) Run(ctx context.Context) error {
 	}
 	if err := s.seedConfigs(ctx); err != nil {
 		return fmt.Errorf("configs: %w", err)
+	}
+	if err := s.seedFriends(ctx); err != nil {
+		return fmt.Errorf("friends: %w", err)
 	}
 	return nil
 }
@@ -986,4 +990,37 @@ func (s *SeedApp) seedPostTags(ctx context.Context) error {
 	return s.db.WithContext(ctx).
 		Clauses(clause.OnConflict{DoNothing: true}).
 		Create(&postTags).Error
+}
+
+func (s *SeedApp) seedFriends(ctx context.Context) error {
+	links := []friendmodel.FriendLink{
+		{ID: 1, Title: "dxkite's Blog",
+			ImgURL:  "https://avatars.githubusercontent.com/u/15960765?v=4",
+			Desc:    "Go + Astro 全栈博客作者，clomery 项目创始人",
+			SiteURL: "https://github.com/dxkite",
+			Tags:    `["Go","Astro","开源"]`, Weight: 100, Enabled: true},
+		{ID: 2, Title: "Fuwari Theme",
+			ImgURL:  "https://avatars.githubusercontent.com/u/154977956?v=4",
+			Desc:    "一个基于 Astro 构建的静态博客主题",
+			SiteURL: "https://github.com/saicaca/fuwari",
+			Tags:    `["Astro","博客","主题"]`, Weight: 90, Enabled: true},
+		{ID: 3, Title: "Go 语言中文网",
+			ImgURL:  "https://studygolang.com/favicon.ico",
+			Desc:    "Go 语言中文社区，Gopher 聚集地",
+			SiteURL: "https://studygolang.com",
+			Tags:    `["Go","社区"]`, Weight: 80, Enabled: true},
+		{ID: 4, Title: "阮一峰的网络日志",
+			ImgURL:  "https://www.ruanyifeng.com/favicon.ico",
+			Desc:    "技术与科普文章，每周五更新",
+			SiteURL: "https://www.ruanyifeng.com/blog/",
+			Tags:    `["技术","科普"]`, Weight: 70, Enabled: true},
+		{ID: 5, Title: "隐藏友链（测试）",
+			ImgURL:  "",
+			Desc:    "此友链 enabled=false，用于测试前端过滤逻辑",
+			SiteURL: "https://example.com",
+			Tags:    `[]`, Weight: 10, Enabled: false},
+	}
+	return s.db.WithContext(ctx).
+		Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&links).Error
 }
