@@ -359,10 +359,14 @@ func (s *apiService) GetCategoryList(ctx context.Context) (*v1.CategoryList, err
 		return nil, err
 	}
 
+	counts, err := s.categoryRepo.CountAllArticlesByCategory(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	items := make([]*v1.Category, 0, len(categories))
 	for _, category := range categories {
-		count, _ := s.categoryRepo.CountArticlesByCategory(ctx, category.ID)
-		items = append(items, toCategory(category, count))
+		items = append(items, toCategory(category, counts[category.ID]))
 	}
 
 	return &v1.CategoryList{
@@ -378,10 +382,14 @@ func (s *apiService) GetTagList(ctx context.Context) (*v1.TagList, error) {
 		return nil, err
 	}
 
+	counts, err := s.tagRepo.CountAllArticlesByTag(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	items := make([]*v1.Tag, 0, len(tags))
 	for _, tag := range tags {
-		count, _ := s.tagRepo.CountArticlesByTag(ctx, tag.ID)
-		items = append(items, toTag(tag, count))
+		items = append(items, toTag(tag, counts[tag.ID]))
 	}
 
 	return &v1.TagList{

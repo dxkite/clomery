@@ -20,6 +20,7 @@ type TagRepository interface {
 	Delete(ctx context.Context, id int64) error
 	List(ctx context.Context) ([]*model.Tag, error)
 	CountArticlesByTag(ctx context.Context, tagID int64) (int64, error)
+	CountAllArticlesByTag(ctx context.Context) (map[int64]int64, error)
 }
 
 // tagRepository 标签仓储实现
@@ -101,7 +102,7 @@ func (r *tagRepository) List(ctx context.Context) ([]*model.Tag, error) {
 	return tags, nil
 }
 
-// CountArticlesByTag 统计标签下的文章数量（手动统计）
+// CountArticlesByTag 统计标签下的文章数量
 func (r *tagRepository) CountArticlesByTag(ctx context.Context, tagID int64) (int64, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).
@@ -112,4 +113,27 @@ func (r *tagRepository) CountArticlesByTag(ctx context.Context, tagID int64) (in
 		return 0, errorx.System(err)
 	}
 	return count, nil
+}
+
+// CountAllArticlesByTag 一次性聚合查询所有标签的文章数量
+func (r *tagRepository) CountAllArticlesByTag(ctx context.Context) (map[int64]int64, error) {
+	type row struct {
+		TagID int64 `gorm:"column:tag_id"`
+		Count int64 `gorm:"column:count"`
+	}
+	var rows []row
+	if err := r.db.WithContext(ctx).
+		Table("post_tags").
+		Select("post_tags.tag_id, COUNT(*) AS count").
+		Joins("JOIN posts ON post_tags.post_id = posts.id").
+		Where("posts.status = ? AND posts.deleted_at IS NULL", "published").
+		Group("post_tags.tag_id").
+		Scan(&rows).Error; err != nil {
+		return nil, errorx.System(err)
+	}
+	result := make(map[int64]int64, len(rows))
+	for _, r := range rows {
+		result[r.TagID] = r.Count
+	}
+	return result, nil
 }

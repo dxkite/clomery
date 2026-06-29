@@ -20,6 +20,7 @@ type CategoryRepository interface {
 	Delete(ctx context.Context, id int64) error
 	List(ctx context.Context) ([]*model.Category, error)
 	CountArticlesByCategory(ctx context.Context, categoryID int64) (int64, error)
+	CountAllArticlesByCategory(ctx context.Context) (map[int64]int64, error)
 }
 
 // categoryRepository 分类仓储实现
@@ -101,7 +102,7 @@ func (r *categoryRepository) List(ctx context.Context) ([]*model.Category, error
 	return categories, nil
 }
 
-// CountPostsByCategory 统计分类下的文章数量
+// CountArticlesByCategory 统计分类下的文章数量
 func (r *categoryRepository) CountArticlesByCategory(ctx context.Context, categoryID int64) (int64, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).
@@ -111,4 +112,26 @@ func (r *categoryRepository) CountArticlesByCategory(ctx context.Context, catego
 		return 0, errorx.System(err)
 	}
 	return count, nil
+}
+
+// CountAllArticlesByCategory 一次性聚合查询所有分类的文章数量
+func (r *categoryRepository) CountAllArticlesByCategory(ctx context.Context) (map[int64]int64, error) {
+	type row struct {
+		CategoryID int64 `gorm:"column:category_id"`
+		Count      int64 `gorm:"column:count"`
+	}
+	var rows []row
+	if err := r.db.WithContext(ctx).
+		Model(&model.Post{}).
+		Select("category_id, COUNT(*) AS count").
+		Where("status = ? AND deleted_at IS NULL", "published").
+		Group("category_id").
+		Scan(&rows).Error; err != nil {
+		return nil, errorx.System(err)
+	}
+	result := make(map[int64]int64, len(rows))
+	for _, r := range rows {
+		result[r.CategoryID] = r.Count
+	}
+	return result, nil
 }
